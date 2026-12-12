@@ -1,0 +1,375 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CANDIDATE
+  ADMIN
+}
+
+enum PaperType {
+  PAPER_I
+  PAPER_II
+}
+
+enum PaperIISubjectGroup {
+  MATH_SCIENCE
+  SOCIAL_STUDIES
+}
+
+enum Difficulty {
+  EASY
+  MODERATE
+  DIFFICULT
+}
+
+enum ValidationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum AttemptStatus {
+  IN_PROGRESS
+  SUBMITTED
+  AUTO_SUBMITTED
+}
+
+model User {
+  id           String        @id @default(cuid())
+  username     String        @unique
+  fullName     String
+  email        String?       @unique
+  passwordHash String
+  role         Role          @default(CANDIDATE)
+  isActive     Boolean       @default(true)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  adminProfile     Admin?
+  examAttempts     ExamAttempt[]
+  examResults      ExamResult[]
+  practiceAttempts PracticeAttempt[]
+  generationLogs   QuestionGenerationLog[] @relation("GeneratedBy")
+
+  @@index([username])
+  @@index([role, isActive])
+}
+
+model Admin {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  permissions String[] @default(["ALL"])
+  department  String   @default("Examination Control")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Subject {
+  id            String     @id @default(cuid())
+  code          String     @unique
+  name          String     @unique
+  description   String?
+  paperScope    PaperType?
+  questionCount Int        @default(30)
+  displayOrder  Int        @default(0)
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  topics    Topic[]
+  questions Question[]
+  pyqRefs   PYQReference[]
+
+  @@index([code])
+}
+
+model Topic {
+  id          String   @id @default(cuid())
+  subjectId   String
+  name        String
+  description String?
+  syllabusRef String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  subject          Subject           @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  questions        Question[]
+  pyqRefs          PYQReference[]
+  practiceAttempts PracticeAttempt[]
+
+  @@unique([subjectId, name])
+  @@index([subjectId])
+}
+
+model PYQReference {
+  id                  String     @id @default(cuid())
+  subjectId           String
+  topicId             String?
+  year                Int?
+  session             String?
+  paperType           PaperType?
+  testedConcept       String
+  modificationDetails String?
+  isVerified          Boolean    @default(false)
+  sourceDocument      String?
+  createdAt           DateTime   @default(now())
+
+  subject   Subject    @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  topic     Topic?     @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  questions Question[]
+
+  @@index([year, paperType])
+  @@index([subjectId, topicId])
+}
+
+model PYQDocument {
+  id           String   @id @default(cuid())
+  title        String
+  fileName     String
+  filePath     String
+  mimeType     String
+  fileSize     Int
+  paperType    PaperType?
+  year         Int?
+  uploadedById String?
+  notes        String?
+  createdAt    DateTime @default(now())
+}
+
+model Question {
+  id               String           @id @default(cuid())
+  questionCode     String           @unique
+  subjectId        String
+  topicId          String
+  subtopic         String?
+  paperType        PaperType?
+  difficulty       Difficulty       @default(MODERATE)
+  language         String           @default("English")
+  statement        String
+  explanation      String
+  syllabusMapping  String
+  testingObjective String?
+  isAIGenerated    Boolean          @default(false)
+  validationStatus ValidationStatus @default(PENDING)
+  validationNotes  String?
+  pyqReferenceId   String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  subject          Subject               @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  topic            Topic                 @relation(fields: [topicId], references: [id], onDelete: Restrict)
+  pyqReference     PYQReference?         @relation(fields: [pyqReferenceId], references: [id], onDelete: SetNull)
+  options          QuestionOption[]
+  attemptSnapshots ExamAttemptQuestion[]
+  candidateAnswers CandidateAnswer[]
+
+  @@index([subjectId, topicId])
+  @@index([difficulty, validationStatus])
+  @@index([language, paperType])
+  @@index([validationStatus])
+}
+
+model QuestionOption {
+  id         String  @id @default(cuid())
+  questionId String
+  label      String  // Original label: A, B, C, D
+  text       String
+  isCorrect  Boolean @default(false)
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([questionId, label])
+  @@index([questionId])
+}
+
+model ExamAttempt {
+  id                   String               @id @default(cuid())
+  userId               String
+  paperType            PaperType
+  languageOne          String
+  languageTwo          String
+  paperIISubjectGroup  PaperIISubjectGroup?
+  status               AttemptStatus        @default(IN_PROGRESS)
+  totalQuestions       Int                  @default(150)
+  durationMinutes      Int                  @default(150)
+  startedAt            DateTime             @default(now())
+  expiresAt            DateTime
+  submittedAt          DateTime?
+  timeTakenSeconds     Int?
+  isLocked             Boolean              @default(false)
+  instructionsAccepted Boolean              @default(true)
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+
+  user                User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  questions           ExamAttemptQuestion[]
+  answers             CandidateAnswer[]
+  result              ExamResult?
+  performanceAnalysis PerformanceAnalysis?
+
+  @@index([userId, status])
+  @@index([userId, createdAt])
+}
+
+model ExamAttemptQuestion {
+  id              String   @id @default(cuid())
+  attemptId       String
+  questionId      String
+  questionNumber  Int
+  sectionName     String
+  sectionOrder    Int
+  optionOrderJson Json     // Array of { displayLabel: 'A'|'B'|'C'|'D', optionId: string }
+  createdAt       DateTime @default(now())
+
+  attempt  ExamAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question Question    @relation(fields: [questionId], references: [id], onDelete: Restrict)
+
+  @@unique([attemptId, questionNumber])
+  @@unique([attemptId, questionId])
+  @@index([attemptId, sectionOrder])
+}
+
+model CandidateAnswer {
+  id                String   @id @default(cuid())
+  attemptId         String
+  questionId        String
+  selectedOptionId  String?
+  isVisited         Boolean  @default(false)
+  isMarkedForReview Boolean  @default(false)
+  answeredAt        DateTime?
+  updatedAt         DateTime @updatedAt
+
+  attempt  ExamAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question Question    @relation(fields: [questionId], references: [id], onDelete: Restrict)
+
+  @@unique([attemptId, questionId])
+  @@index([attemptId])
+}
+
+model ExamResult {
+  id                String   @id @default(cuid())
+  attemptId         String   @unique
+  userId            String
+  totalQuestions    Int
+  correctCount      Int
+  incorrectCount    Int
+  unattemptedCount  Int
+  score             Int
+  maxScore          Int      @default(150)
+  percentage        Float
+  timeTakenSeconds  Int
+  strongestSubject  String?
+  weakestSubject    String?
+  subjectBreakdown  Json     // Array of per-subject stats
+  topicBreakdown    Json     // Array of per-topic stats
+  specialMessage    String?  // Set when score < 50
+  createdAt         DateTime @default(now())
+
+  attempt ExamAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model PerformanceAnalysis {
+  id                  String   @id @default(cuid())
+  attemptId           String   @unique
+  summary             String
+  weakTopics          Json     // Array of { topic, subject, incorrect, accuracy, advice }
+  strongTopics        Json     // Array of { topic, subject, accuracy }
+  recurringMistakes   Json     // Array of strings
+  subjectAnalysis     Json     // Array of { subject, note }
+  revisionTopics      Json     // Array of strings
+  studyPlan           Json     // Array of { day, focus, tasks }
+  recommendedPYQs     Json     // Array of { topic, year, concept }
+  provider            String   @default("heuristic")
+  createdAt           DateTime @default(now())
+
+  attempt ExamAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+}
+
+model QuestionGenerationLog {
+  id              String     @id @default(cuid())
+  requestedById   String?
+  subjectCode     String
+  topicName       String
+  difficulty      Difficulty
+  language        String     @default("English")
+  requestedCount  Int
+  generatedCount  Int        @default(0)
+  validatedCount  Int        @default(0)
+  rejectedCount   Int        @default(0)
+  provider        String     @default("heuristic")
+  status          String     @default("COMPLETED")
+  pipelineSteps   Json?
+  errorMessage    String?
+  createdAt       DateTime   @default(now())
+
+  requestedBy User? @relation("GeneratedBy", fields: [requestedById], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+}
+
+model PracticeAttempt {
+  id               String   @id @default(cuid())
+  userId           String
+  topicId          String?
+  mode             String   // SUBJECT | TOPIC | INCORRECT_RETRY | AI_QUIZ
+  label            String
+  questionIds      Json     // Array of question IDs
+  answersJson      Json     // Map of questionId -> selectedOptionId
+  totalQuestions   Int
+  correctCount     Int
+  incorrectCount   Int
+  unattemptedCount Int
+  percentage       Float
+  completedAt      DateTime @default(now())
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic Topic? @relation(fields: [topicId], references: [id], onDelete: SetNull)
+
+  @@index([userId, completedAt])
+}
+
+model ExamSetting {
+  id                 String   @id @default("default")
+  durationMinutes    Int      @default(150)
+  easyPercentage     Int      @default(30)
+  moderatePercentage Int      @default(50)
+  difficultPercentage Int     @default(20)
+  aiProvider         String   @default("gemini")
+  autoApproveAI      Boolean  @default(false)
+  updatedAt          DateTime @updatedAt
+}
+
+enum AppealStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model AccountAppeal {
+  id           String       @id @default(cuid())
+  username     String
+  fullName     String
+  email        String?
+  phone        String?
+  targetPaper  String?
+  reason       String?
+  passwordHash String
+  status       AppealStatus @default(PENDING)
+  reviewNote   String?
+  reviewedAt   DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  @@index([status, createdAt])
+  @@index([username])
+}

@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+*/node_modules/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+!*/.env.example
+
+# Build outputs
+dist/
+*/dist/
+.vercel/
+
+# Uploads & logs
+backend/uploads/
+*.log
+npm-debug.log*
+
+# OS files
+.DS_Store
