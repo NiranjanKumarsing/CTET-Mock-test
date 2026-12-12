@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { ExamSetupProvider } from './context/ExamSetupContext';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -23,7 +23,7 @@ export default function App() {
   return (
     <AuthProvider>
       <ExamSetupProvider>
-        <BrowserRouter>
+        <HashRouter>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
 
@@ -135,7 +135,7 @@ export default function App() {
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
             <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </Routes>
-        </BrowserRouter>
+        </HashRouter>
       </ExamSetupProvider>
     </AuthProvider>
   );
