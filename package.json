@@ -3,7 +3,11 @@
   "private": true,
   "version": "1.0.0",
   "scripts": {
+    "postinstall": "prisma generate --schema=backend/prisma/schema.prisma",
     "build": "cd backend && npm install && npx prisma generate && cd ../frontend && npm install && npm run build"
+  },
+  "devDependencies": {
+    "prisma": "^5.22.0"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",
