@@ -1,9 +1,14 @@
 {
-  "version": 2,
-  "buildCommand": "cd backend && npm install && npx prisma generate && cd ../frontend && npm install && npm run build",
-  "outputDirectory": "frontend/dist",
-  "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api/index.js" },
-    { "source": "/(.*)", "destination": "/index.html" }
-  ]
+  "services": {
+    "backend": {
+      "root": "backend",
+      "entrypoint": "src/index.js",
+      "routePrefix": "/api"
+    },
+    "frontend": {
+      "root": "frontend",
+      "framework": "vite",
+      "routePrefix": "/"
+    }
+  }
 }
